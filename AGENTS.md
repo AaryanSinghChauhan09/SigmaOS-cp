@@ -24,3 +24,7 @@ cargo fmt --check
 ## Component notes
 
 - cp — copy files and directories
+
+## Repository Skill
+
+- Read `.agents/skills/sigmaos-cp-maintenance/SKILL.md` before changing code, tests, manifests, or documentation.
