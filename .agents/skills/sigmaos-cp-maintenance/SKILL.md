@@ -1,6 +1,6 @@
 ---
 name: sigmaos-cp-maintenance
-description: Maintain SigmaOS-cp (system): cp — copy files and directories
+description: "Maintain SigmaOS-cp (system): cp — copy files and directories"
 ---
 
 # SigmaOS-cp Maintenance & Parity Skill
