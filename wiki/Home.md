@@ -4,7 +4,7 @@ cp — copy files and directories
 
 ## Overview
 
-`SigmaOS-cp` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-cp` — cp — copy files and directories. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
