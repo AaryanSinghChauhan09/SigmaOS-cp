@@ -15,7 +15,7 @@
 
 ## Contract
 
-- Provides:  cp
+- Provides:  `cp`
 depends_on = 
 
 maturity
