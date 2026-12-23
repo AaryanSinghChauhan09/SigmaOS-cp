@@ -1,10 +1,10 @@
 # SigmaOS-cp
 
-cp — copy files and directories
+Copy files and directories
 
 ## Overview
 
-`SigmaOS-cp` — cp — copy files and directories. It follows the fleet-wide
+`SigmaOS-cp` — Copy files and directories. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

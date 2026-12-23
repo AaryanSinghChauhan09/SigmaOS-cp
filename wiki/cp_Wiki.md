@@ -1,6 +1,6 @@
 # SigmaOS-cp Component Wiki
 
-cp — copy files and directories
+Copy files and directories
 
 ## Overview
 

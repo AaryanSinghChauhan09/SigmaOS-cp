@@ -1,6 +1,6 @@
 # SigmaOS-cp
 
-- **Description:** cp — copy files and directories
+- **Description:** Copy files and directories
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~182 non-empty LOC
 - **Tests:** `tests/` present

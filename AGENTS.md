@@ -23,7 +23,7 @@ cargo fmt --check
 
 ## Component notes
 
-- cp — copy files and directories
+- Copy files and directories
 
 ## Repository Skill
 

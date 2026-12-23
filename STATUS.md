@@ -3,7 +3,7 @@
 ## Component
 
 - **Name:** SigmaOS-cp
-- **Description:** cp — copy files and directories
+- **Description:** Copy files and directories
 - **Manifest:** `COMPONENT.toml`
 - **Agent rules:** `AGENTS.md`
 
