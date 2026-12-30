@@ -1765,24 +1765,55 @@ fn regex_match(pat: &[u8], text: &[u8]) -> bool {
     }
 }
 
-/// utimecmpat with UTIMECMP_TRUNCATE_SOURCE — simplified: nanosecond
-/// compare, with resolution probing approximated by SYSCALL_RESOLUTION=1
-/// (utimensat available) and fs resolution deduction skipped: gnulib's
-/// exact-resolution probing only affects -u edge cases within 1s.
+// utimecmp.c port — gnulib utimecmpat with UTIMECMP_TRUNCATE_SOURCE.
+//
+// SYSCALL_RESOLUTION: HAVE_UTIMENSAT on Linux → 1 (best settable/statable
+// resolution is 1ns).  _PC_TIMESTAMP_RESOLUTION is not defined by glibc on
+// Linux, so the pathconf shortcut is compiled out, matching gnulib.
+const UTIME_BILLION: i64 = 1_000_000_000;
+const SYSCALL_RESOLUTION: i64 = 1;
+
+/// struct fs_res — per-device timestamp-resolution cache entry.
+#[derive(Clone, Copy)]
+struct FsRes {
+    resolution: i64, // 2*BILLION upper bound, or exact power-of-10/2e9
+    exact: bool,
+}
+
+static FS_RES_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, FsRes>>> =
+    std::sync::OnceLock::new();
+
+fn stat_mtime_ns(st: &libc::stat) -> i64 {
+    st.st_mtime_nsec
+}
+fn stat_atime_ns(st: &libc::stat) -> i64 {
+    st.st_atime_nsec
+}
+fn stat_ctime_ns(st: &libc::stat) -> i64 {
+    st.st_ctime_nsec
+}
+
+fn gl_cmp(a: i64, b: i64) -> i32 {
+    (a > b) as i32 - (a < b) as i32
+}
+
+/// utimecmpat(dfd, dst_name, dst_stat, src_stat, options &
+/// UTIMECMP_TRUNCATE_SOURCE): -1/0/1, or -2 when the exact answer cannot
+/// be determined (fs probe failed).
 pub fn utimecmpat(
-    _dfd: RawFd,
-    _dst_name: &[u8],
+    dfd: RawFd,
+    dst_name: &[u8],
     dst_stat: &libc::stat,
     src_stat: &libc::stat,
     truncate_source: bool,
 ) -> i32 {
     let dst_s = dst_stat.st_mtime;
     let mut src_s = src_stat.st_mtime;
-    let dst_ns = dst_stat.st_mtime_nsec;
-    let mut src_ns = src_stat.st_mtime_nsec;
+    let dst_ns = stat_mtime_ns(dst_stat);
+    let mut src_ns = stat_mtime_ns(src_stat);
 
     if truncate_source {
-        // Quick exits mirror gnulib.
+        // Quick exits: worst resolution is 2s.
         if dst_s == src_s && dst_ns == src_ns {
             return 0;
         }
@@ -1792,21 +1823,137 @@ pub fn utimecmpat(
         if src_s <= dst_s - 2 {
             return 1;
         }
-        // Resolution deduction: gnulib probes the fs via utimensat.
-        // We approximate resolution as 1ns (exact) — correct on ext4/
-        // btrfs/tmpfs for all practical cp -u cases.  gnulib's probing
-        // only matters for filesystems with >1s or odd resolutions.
-        let res: i64 = 1;
-        src_s &= !(if res == 2_000_000_000 { 1 } else { 0 });
+
+        // Per-device resolution cache (gnulib static Hash_table).
+        let cache =
+            FS_RES_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        let mut guard = cache.lock().unwrap();
+        let dst_res = guard.entry(dst_stat.st_dev).or_insert(FsRes {
+            resolution: 2 * UTIME_BILLION,
+            exact: false,
+        });
+
+        let mut res = dst_res.resolution;
+
+        if !dst_res.exact {
+            // Deduce an upper bound on resolution from dst's timestamps.
+            let dst_a_s = dst_stat.st_atime;
+            let dst_c_s = dst_stat.st_ctime;
+            let dst_m_s = dst_s;
+            let dst_a_ns = stat_atime_ns(dst_stat);
+            let dst_c_ns = stat_ctime_ns(dst_stat);
+            let dst_m_ns = dst_ns;
+
+            let odd_second = (dst_a_s | dst_c_s | dst_m_s) & 1 != 0;
+
+            // SYSCALL_RESOLUTION (1) != BILLION branch.
+            let mut a = dst_a_ns;
+            let mut c = dst_c_ns;
+            let mut m = dst_m_ns;
+            let sr10 = SYSCALL_RESOLUTION * 10;
+
+            if ((a % sr10) | (c % sr10) | (m % sr10)) != 0 {
+                res = SYSCALL_RESOLUTION;
+            } else {
+                res = sr10;
+                a /= sr10;
+                c /= sr10;
+                m /= sr10;
+                while res < dst_res.resolution && ((a % 10) | (c % 10) | (m % 10)) == 0 {
+                    if res == UTIME_BILLION {
+                        if !odd_second {
+                            res *= 2;
+                        }
+                        break;
+                    }
+                    res *= 10;
+                    a /= 10;
+                    c /= 10;
+                    m /= 10;
+                }
+            }
+
+            if SYSCALL_RESOLUTION < res {
+                // Ignore src timestamp info necessarily lost via utimens.
+                src_ns -= src_ns % SYSCALL_RESOLUTION;
+
+                // Wide disagreement → answer directly, no fs probe.
+                let s = src_s & !(if res == 2 * UTIME_BILLION { 1 } else { 0 });
+                if src_s < dst_s || (src_s == dst_s && src_ns <= dst_ns) {
+                    return 1;
+                }
+                if dst_s < s || (dst_s == s && dst_ns < src_ns - src_ns % res) {
+                    return -1;
+                }
+
+                // Probe: set mtime to a value with trailing digits changed.
+                let mut timespec = [
+                    libc::timespec {
+                        tv_sec: dst_a_s,
+                        tv_nsec: dst_a_ns,
+                    },
+                    libc::timespec {
+                        tv_sec: dst_m_s | if res == 2 * UTIME_BILLION { 1 } else { 0 },
+                        tv_nsec: dst_m_ns + res / 9,
+                    },
+                ];
+
+                if utimensat_times(dfd, dst_name, &timespec, libc::AT_SYMLINK_NOFOLLOW).is_err() {
+                    return -2;
+                }
+
+                // Read back the mtime that was actually set.
+                let stat_result = stat_at(dfd, dst_name, false);
+                let changed = match &stat_result {
+                    Ok(st) => (st.st_mtime ^ dst_m_s) != 0 || stat_mtime_ns(st) ^ dst_m_ns != 0,
+                    Err(_) => true,
+                };
+                if changed {
+                    // Restore mtime as best we can.
+                    timespec[1] = libc::timespec {
+                        tv_sec: dst_m_s,
+                        tv_nsec: dst_m_ns,
+                    };
+                    let _ = utimensat_times(dfd, dst_name, &timespec, libc::AT_SYMLINK_NOFOLLOW);
+                }
+                let dst_status = match stat_result {
+                    Ok(st) => st,
+                    Err(_) => return -2,
+                };
+
+                // Exact resolution from the read-back mtime.
+                let old_res = res;
+                let mut a2 = UTIME_BILLION * (dst_status.st_mtime & 1) + stat_mtime_ns(&dst_status);
+                res = SYSCALL_RESOLUTION;
+                a2 /= res;
+                while a2 % 10 == 0 {
+                    if res == UTIME_BILLION {
+                        res *= 2;
+                        break;
+                    }
+                    res *= 10;
+                    if res == old_res {
+                        break;
+                    }
+                    a2 /= 10;
+                }
+            }
+
+            dst_res.resolution = res;
+            dst_res.exact = true;
+        }
+
+        // Truncate the source timestamp to the destination resolution.
+        src_s &= !(if res == 2 * UTIME_BILLION { 1 } else { 0 });
         src_ns -= src_ns % res;
-        // Timestamps within ~1s may need the fs probe; skip it.
     }
 
-    // _GL_CMP(dst,src): -1/0/1; nsec compare only when secs equal.
-    match dst_s.cmp(&src_s) {
-        std::cmp::Ordering::Equal => dst_ns.cmp(&src_ns) as i32,
-        o => o as i32,
-    }
+    gl_cmp(dst_s, src_s)
+        + if dst_s == src_s {
+            gl_cmp(dst_ns, src_ns)
+        } else {
+            0
+        }
 }
 
 /// gnulib UTIMECMP_TRUNCATE_SOURCE flag value (internal to utimecmp.c).
