@@ -119,11 +119,13 @@ pub struct Getopt {
     /// Set to true when getopt would return 1 (RETURN_IN_ORDER
     /// non-option) — cp treats it via `default:` → usage(1).
     pub returned_nonoption: bool,
+    /// The optstring (e.g. "bfint:uvS:TZ" for mv, cp's for cp).
+    optstring: &'static [u8],
 }
 
 impl Getopt {
-    /// new(argc, argv): argv includes argv[0] at index 0.
-    pub fn new(args: &[Vec<u8>]) -> Self {
+    /// new(argc, argv, optstring): argv includes argv[0] at index 0.
+    pub fn new_with_optstring(args: &[Vec<u8>], optstring: &'static [u8]) -> Self {
         let ordering =
             if util::posixly_correct() || std::env::var_os("_POSIX_OPTION_ORDER").is_some() {
                 Ordering::RequireOrder
@@ -144,17 +146,22 @@ impl Getopt {
             optarg: None,
             operands: Vec::new(),
             returned_nonoption: false,
+            optstring,
         }
     }
 
-    fn optstring_has(c: u8, requires_arg: &mut bool) -> bool {
-        // "abdfHilLnprst:uvxPRS:TZ"
-        const OPTS: &[u8] = b"abdfHilLnprst:uvxPRS:TZ";
+    /// cp's optstring.
+    pub fn new(args: &[Vec<u8>]) -> Self {
+        Self::new_with_optstring(args, b"abdfHilLnprst:uvxPRS:TZ")
+    }
+
+    fn optstring_has(&self, c: u8, requires_arg: &mut bool) -> bool {
+        let opts = self.optstring;
         let mut i = 0;
-        while i < OPTS.len() {
-            let ch = OPTS[i];
+        while i < opts.len() {
+            let ch = opts[i];
             if ch == c {
-                *requires_arg = i + 1 < OPTS.len() && OPTS[i + 1] == b':';
+                *requires_arg = i + 1 < opts.len() && opts[i + 1] == b':';
                 return true;
             }
             i += 1;
@@ -323,7 +330,7 @@ impl Getopt {
                 let body = &arg[1..];
                 let c = body[0];
                 let mut requires_arg = false;
-                if !Self::optstring_has(c, &mut requires_arg) {
+                if !self.optstring_has(c, &mut requires_arg) {
                     self.err_invalid_short(c);
                     // Consume the bad char; continue cluster if nonempty.
                     if body.len() > 1 {
