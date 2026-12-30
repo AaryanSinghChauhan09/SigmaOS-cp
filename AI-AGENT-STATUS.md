@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-cp
 - **Description:** Copy files and directories
-- **Implementation:** Rust — 3 source file(s), ~218 LOC + 1 shell script(s), ~4 LOC
+- **Implementation:** Rust — 11 source file(s), ~9015 LOC + 1 shell script(s), ~4 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** chore(cargo): add repository URL to package metadata (2026-12-23)
+- **Last commit:** feat: byte-identical port of GNU coreutils 9.7 cp (2026-12-30)
 - **Working tree:** clean
 
 ## Connection status
