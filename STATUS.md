@@ -9,9 +9,17 @@
 
 ## Working status
 
-- Implementation: Rust crate (`src/lib.rs` + `src/main.rs`), real working code — no stubs.
-- Verification gates: `cargo build`, `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`.
-- Tests: AAA-pattern integration tests under `tests/`; where the component mirrors a standard Unix tool, output is verified byte-identical against the reference implementation.
+- Implementation: Rust crate (`src/lib.rs` + `src/main.rs` driver, `src/engine.rs`
+  copy.c port, plus `options`/`quotearg`/`sets`/`util`/`xattr`/`acl`/`backup`
+  helper modules), real working code — no stubs.
+- Fidelity: byte-identical observable behaviour vs GNU coreutils 9.7 `cp`
+  (Ubuntu 9.7-3ubuntu2.1 oracle) — getopt_long replica, diagnostics, prompts,
+  backups, sparse/reflink copies, ACL/xattr preservation, `--parents`,
+  `--update` modes, and exit codes verified by a differential harness
+  (stdout/stderr/exit code + full filesystem-tree comparison).
+- Verification gates: `cargo build`, `cargo test`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo fmt --all -- --check`.
+- Tests: 7 AAA-pattern integration tests under `tests/` driving the built
+  `cp` binary (`CARGO_BIN_EXE_cp`).
 
 ## Contract
 
