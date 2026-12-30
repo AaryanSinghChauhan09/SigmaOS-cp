@@ -562,6 +562,13 @@ pub fn target_dirfd_valid(fd: std::os::fd::RawFd) -> bool {
     fd >= 0
 }
 
+/// target_directory_operand without the stat out-param; on Linux the
+/// stat buffer is unused, so callers that only need the fd can use this.
+pub fn target_directory_operand_simple(file: &[u8]) -> Result<std::os::fd::RawFd, i32> {
+    let mut st = unsafe { std::mem::zeroed::<libc::stat>() };
+    target_directory_operand(file, &mut st)
+}
+
 // ------------------------------------------------------------------
 // cp.c do_copy support — dir_attr, re_protect, make_dir_parents_private
 // ------------------------------------------------------------------
