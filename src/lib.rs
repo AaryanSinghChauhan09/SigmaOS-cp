@@ -538,7 +538,10 @@ fn must_be_working_directory(f: &[u8]) -> bool {
 
 /// target_directory_operand(file, &mut st) -> Result<fd, errno>.
 /// On Linux O_PATHSEARCH == O_PATH; O_DIRECTORY always defined.
-fn target_directory_operand(file: &[u8], _st: &mut libc::stat) -> Result<RawFdT, i32> {
+pub fn target_directory_operand(
+    file: &[u8],
+    _st: &mut libc::stat,
+) -> Result<std::os::fd::RawFd, i32> {
     if must_be_working_directory(file) {
         return Ok(util::AT_FDCWD);
     }
@@ -548,9 +551,7 @@ fn target_directory_operand(file: &[u8], _st: &mut libc::stat) -> Result<RawFdT,
     util::openat(util::AT_FDCWD, file, libc::O_PATH | libc::O_DIRECTORY, 0)
 }
 
-type RawFdT = std::os::fd::RawFd;
-
-fn target_dirfd_valid(fd: RawFdT) -> bool {
+pub fn target_dirfd_valid(fd: std::os::fd::RawFd) -> bool {
     fd >= 0
 }
 
@@ -577,7 +578,7 @@ struct DirAttr {
 fn re_protect(
     const_dst_name: &[u8],
     dst_src_name_off: usize,
-    dst_dirfd: RawFdT,
+    dst_dirfd: std::os::fd::RawFd,
     dst_relname_off: usize,
     attr_list: &mut Option<Box<DirAttr>>,
     x: &CpOptions,
@@ -641,7 +642,7 @@ fn re_protect(
 fn make_dir_parents_private(
     const_dir: &[u8],
     src_offset: usize,
-    dst_dirfd: RawFdT,
+    dst_dirfd: std::os::fd::RawFd,
     verbose: bool,
     attr_list: &mut Option<Box<DirAttr>>,
     new_dst: &mut bool,
@@ -836,7 +837,7 @@ fn do_copy(
     let mut sb: libc::stat = unsafe { std::mem::zeroed() };
     let mut new_dst = false;
     let mut ok = true;
-    let mut target_dirfd: RawFdT = util::AT_FDCWD;
+    let mut target_dirfd: std::os::fd::RawFd = util::AT_FDCWD;
     let mut td: Option<Vec<u8>> = target_directory.map(|t| t.to_vec());
 
     if n_files <= (!td.is_some()) as usize {
