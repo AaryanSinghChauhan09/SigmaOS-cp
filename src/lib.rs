@@ -155,18 +155,25 @@ impl Getopt {
         Self::new_with_optstring(args, b"abdfHilLnprst:uvxPRS:TZ")
     }
 
-    fn optstring_has(&self, c: u8, requires_arg: &mut bool) -> bool {
+    fn opt_req(&self, c: u8) -> Option<ArgReq> {
         let opts = self.optstring;
         let mut i = 0;
         while i < opts.len() {
             let ch = opts[i];
             if ch == c {
-                *requires_arg = i + 1 < opts.len() && opts[i + 1] == b':';
-                return true;
+                return Some(if i + 1 < opts.len() && opts[i + 1] == b':' {
+                    if i + 2 < opts.len() && opts[i + 2] == b':' {
+                        ArgReq::OptionalArgument
+                    } else {
+                        ArgReq::RequiredArgument
+                    }
+                } else {
+                    ArgReq::NoArgument
+                });
             }
             i += 1;
         }
-        false
+        None
     }
 
     fn err_unrecognized_long(&self, text: &[u8]) {
@@ -329,40 +336,53 @@ impl Getopt {
             if arg.len() > 1 && arg[0] == b'-' {
                 let body = &arg[1..];
                 let c = body[0];
-                let mut requires_arg = false;
-                if !self.optstring_has(c, &mut requires_arg) {
-                    self.err_invalid_short(c);
-                    // Consume the bad char; continue cluster if nonempty.
-                    if body.len() > 1 {
-                        let mut rest = vec![b'-'];
-                        rest.extend_from_slice(&body[1..]);
-                        self.argv[self.pos] = rest;
-                    } else {
-                        self.pos += 1;
-                    }
-                    return Some(b'?' as i32);
-                }
-                self.optarg = None;
-                if requires_arg {
-                    if body.len() > 1 {
-                        self.optarg = Some(body[1..].to_vec());
-                        self.pos += 1;
-                    } else {
-                        self.pos += 1;
-                        if self.pos < self.argv.len() {
-                            self.optarg = Some(self.argv[self.pos].clone());
-                            self.pos += 1;
+                let req = match self.opt_req(c) {
+                    Some(r) => r,
+                    None => {
+                        self.err_invalid_short(c);
+                        // Consume the bad char; continue cluster if nonempty.
+                        if body.len() > 1 {
+                            let mut rest = vec![b'-'];
+                            rest.extend_from_slice(&body[1..]);
+                            self.argv[self.pos] = rest;
                         } else {
-                            self.err_req_arg_short(c);
-                            return Some(b'?' as i32);
+                            self.pos += 1;
+                        }
+                        return Some(b'?' as i32);
+                    }
+                };
+                self.optarg = None;
+                match req {
+                    ArgReq::NoArgument => {
+                        if body.len() > 1 {
+                            let mut rest = vec![b'-'];
+                            rest.extend_from_slice(&body[1..]);
+                            self.argv[self.pos] = rest;
+                        } else {
+                            self.pos += 1;
                         }
                     }
-                } else {
-                    if body.len() > 1 {
-                        let mut rest = vec![b'-'];
-                        rest.extend_from_slice(&body[1..]);
-                        self.argv[self.pos] = rest;
-                    } else {
+                    ArgReq::RequiredArgument => {
+                        if body.len() > 1 {
+                            self.optarg = Some(body[1..].to_vec());
+                            self.pos += 1;
+                        } else {
+                            self.pos += 1;
+                            if self.pos < self.argv.len() {
+                                self.optarg = Some(self.argv[self.pos].clone());
+                                self.pos += 1;
+                            } else {
+                                self.err_req_arg_short(c);
+                                return Some(b'?' as i32);
+                            }
+                        }
+                    }
+                    ArgReq::OptionalArgument => {
+                        // glibc: optional short args are attached-only;
+                        // the next argv element is never consumed.
+                        if body.len() > 1 {
+                            self.optarg = Some(body[1..].to_vec());
+                        }
                         self.pos += 1;
                     }
                 }
