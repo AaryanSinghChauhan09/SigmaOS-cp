@@ -13,7 +13,7 @@ Use this skill whenever modifying `SigmaOS-cp` code, tests, manifests, or docume
 |-------|-------|
 | **Name** | `SigmaOS-cp` |
 | **Kebab** | `cp` |
-| **Description** | Copy files and directories |
+| **Description** | cp — copy files and directories |
 | **Version** | 0.1.0 |
 | **Kind** | component |
 | **Category** | Utilities |
