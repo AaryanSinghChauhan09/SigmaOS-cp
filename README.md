@@ -2,9 +2,44 @@
 
 - **Description:** Copy files and directories
 - **Language:** rust · **Maturity:** Implemented
-- **Implementation:** Rust crate — 2 source file(s), ~182 non-empty LOC
+- **Implementation:** Rust crate — 10 source file(s), ~9043 non-empty LOC
 - **Tests:** `tests/` present
 - **Provides:** `cp`
+
+## CLI
+
+```
+Usage: @PROG@ [OPTION]... [-T] SOURCE DEST
+  or:  @PROG@ [OPTION]... SOURCE... DIRECTORY
+  or:  @PROG@ [OPTION]... -t DIRECTORY SOURCE...
+Copy SOURCE to DEST, or multiple SOURCE(s) to DIRECTORY.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -a, --archive                same as -dR --preserve=all
+      --attributes-only        don't copy the file data, just the attributes
+      --backup[=CONTROL]       make a backup of each existing destination file
+  -b                           like --backup but does not accept an argument
+      --copy-contents          copy contents of special files when recursive
+  -d                           same as --no-dereference --preserve=links
+      --debug                  explain how a file is copied.  Implies -v
+  -f, --force                  if an existing destination file cannot be
+                                 opened, remove it and try again (this option
+                                 is ignored when the -n option is also used)
+  -i, --interactive            prompt before overwrite (overrides a previous -n
+                                  option)
+  -H                           follow command-line symbolic links in SOURCE
+  -l, --link                   hard link files instead of copying
+  -L, --dereference            always follow symbolic links in SOURCE
+  -n, --no-clobber             (deprecated) do not overwrite an existing file
+                                 and do not fail
+ (overrides a -u or 
+                                 previous -i option). See also --update; 
+                                 equivalent to --update=none.
+  -P, --no-dereference         never follow symbolic links in SOURCE
+  -p                           same as --preserve=mode,ownership,timestamps
+      --preserve[=ATTR_LIST]   preserve the specified attributes
+      --no-preserve=ATTR_LIST  don't preserve the specified attributes
+```
 
 ## Test evidence
 
@@ -14,7 +49,7 @@ cargo test
 
 ```sh
 cargo build --release
-cargo run --release --
+cargo run --release -- --help
 # or install: cargo install --path .
 ```
 
